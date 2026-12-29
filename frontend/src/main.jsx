@@ -231,7 +231,7 @@ function App() {
       <div className="topbar">
         <div className="brand"><span className="brand-mark">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 3h9l4 4v14H6z" /><path d="M9 12l2 2 4-4" /></svg>
-        </span>ورقتي جاهزة؟</div>
+        </span>Nibra</div>
         <nav className="topnav">
           <button className={view === 'app' ? 'navlink active' : 'navlink'} onClick={() => setView('app')}>الأداة</button>
           <button className={view === 'idea' ? 'navlink active' : 'navlink'} onClick={() => setView('idea')}>كيف تعمل؟ / الفكرة</button>
@@ -243,7 +243,7 @@ function App() {
         <div className="hero-grid">
           <div className="hero-overlay">
             <span className="scope-badge">خط يد إنجليزي حاليًا</span>
-            <h1>ورقتي جاهزة؟</h1>
+            <h1>Nibra</h1>
             <p>صوّر صفحة مكتوبة بخط اليد بالإنجليزية، فتسمّي نماذج الرؤية الحاسوبية كل عنوان
               وسطر وفقرة فيها، وتحوّلها إلى مستند رقمي منسّق مع ملخص — ورسم بياني فقط إن وُجدت أرقام.</p>
             <div className="hero-actions">
