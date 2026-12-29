@@ -1,0 +1,42 @@
+name: unzip-deploy
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract bundle to repo root
+        run: |
+          python3 - <<'PY'
+          import zipfile, os, shutil, pathlib
+          z=pathlib.Path('waraqti-jahiza-render-deploy.zip')
+          if not z.exists():
+              print('no zip, nothing to do'); raise SystemExit(0)
+          tmp=pathlib.Path('/tmp/extracted'); tmp.mkdir(exist_ok=True)
+          with zipfile.ZipFile(z) as f:
+              print('\n'.join(f.namelist()))
+              f.extractall(tmp)
+          cands=sorted(tmp.rglob('Dockerfile'), key=lambda p: len(p.parts))
+          src=cands[0].parent if cands else tmp
+          print('source dir:', src)
+          for item in src.iterdir():
+              if item.name in ('.git',): continue
+              dest=pathlib.Path(item.name)
+              if item.is_dir():
+                  shutil.copytree(item, dest, dirs_exist_ok=True)
+              else:
+                  shutil.copy2(item, dest)
+          z.unlink()
+          wf=pathlib.Path('.github/workflows/unzip.yml')
+          if wf.exists(): wf.unlink()
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Add Waraqti Jahiza deployment files [skip ci]"
+          git push
