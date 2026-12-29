@@ -1,0 +1,34 @@
+{
+  "split": "FUNSD official test (50 forms, untouched in training)",
+  "map50": 0.4254,
+  "map50_95": 0.2304,
+  "per_class": {
+    "header": {
+      "precision": 0.3663,
+      "recall": 0.3279,
+      "ap50": 0.2933
+    },
+    "question": {
+      "precision": 0.5261,
+      "recall": 0.611,
+      "ap50": 0.5352
+    },
+    "answer": {
+      "precision": 0.4436,
+      "recall": 0.5152,
+      "ap50": 0.4743
+    },
+    "other": {
+      "precision": 0.619,
+      "recall": 0.375,
+      "ap50": 0.3988
+    }
+  },
+  "missing_field_logic_count_level": {
+    "note": "Count-level comparison per form vs GT linking relations; not box-level matching.",
+    "tp": 384,
+    "fp": 169,
+    "fn": 93,
+    "tn": 444
+  }
+}
