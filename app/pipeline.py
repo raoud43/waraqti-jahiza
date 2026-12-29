@@ -38,7 +38,7 @@ def _detect(img, weights, conf=0.25, imgsz=512):
         y0 = (cy - bh / 2 - (imgsz - nh) / 2) / scale
         x1 = (cx + bw / 2 - (imgsz - nw) / 2) / scale
         y1 = (cy + bh / 2 - (imgsz - nh) / 2) / scale
-        boxes.append([max(0.0, x0), max(0.0, y0), min(float(w), x1), min(float(h), y1)])
+        boxes.append([float(max(0.0, x0)), float(max(0.0, y0)), float(min(float(w), x1)), float(min(float(h), y1))])
         scores.append(score); labels.append(label)
     # class-wise NMS (IoU 0.45, matching ultralytics default)
     keep = []
