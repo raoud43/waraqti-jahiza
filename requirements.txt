@@ -5,4 +5,4 @@ PyMuPDF
 Pillow
 numpy
 onnxruntime
-tokenizers
+tokenizers>=0.15
