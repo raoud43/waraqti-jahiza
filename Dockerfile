@@ -12,7 +12,7 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app/ ./app/
 COPY models/ ./models/
-RUN cat models/trocr/decoder.onnx.part-aa models/trocr/decoder.onnx.part-ab > models/trocr/decoder.onnx && rm models/trocr/decoder.onnx.part-*
+RUN cat models/trocr/encoder.onnx.part-* > models/trocr/encoder.onnx && cat models/trocr/decoder.onnx.part-* > models/trocr/decoder.onnx && rm models/trocr/*.part-*
 COPY --from=frontend /build/dist ./frontend/dist
 ENV PORT=10000
 EXPOSE 10000
