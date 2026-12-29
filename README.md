@@ -1,4 +1,4 @@
-# «ورقتي جاهزة؟» (working name — rename pending)
+# Nibra
 
 Photograph or upload a page of **English handwriting** and computer-vision
 models label every heading / line / paragraph region, read the content, and
@@ -72,7 +72,7 @@ python app/server.py   # http://127.0.0.1:8766
 ```
 Docker/Render: `Dockerfile` builds the React frontend and serves API + UI
 from one process; `render.yaml` defines the free web service.
-Live (previous version until redeploy): https://waraqti-jahiza.onrender.com
+Live: https://waraqti-jahiza.onrender.com
 
 ## Credits & licences
 GNHK CC BY 4.0 (cite Lee et al. 2021) · YOLO11 Ultralytics AGPL-3.0 ·
