@@ -2,12 +2,7 @@ fastapi
 uvicorn
 python-multipart
 PyMuPDF
-pytesseract
 Pillow
 numpy
 onnxruntime
-# Render free tier (512MB): form mode runs ONNX only - no torch/ultralytics.
-# TrOCR handwriting + ATHR need the full local install:
-#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-#   pip install transformers ultralytics
-# system package: tesseract-ocr
+tokenizers
