@@ -161,7 +161,8 @@ def _read_crop(crop, beam_width=2, max_steps=48):
         beams = sorted(cand, key=lambda b: -b[1] / max(1, len(b[0]) - 1) ** 0.7)[:beam_width]
         if all(b[0][-1] == 2 for b in beams):
             break
-    text = _tokenizer().decode(beams[0][0][1:], skip_special_tokens=True)
+    _ids = [int(i) for i in beams[0][0][1:]]
+    text = _tokenizer().decode_batch([_ids], skip_special_tokens=True)[0]
     return re.sub(r"\s+", " ", text).strip()
 
 
