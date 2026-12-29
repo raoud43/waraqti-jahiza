@@ -114,11 +114,17 @@ def detect(img, conf_thr=0.25, imgsz=640):
 
 # ---------- TrOCR ONNX reading ----------
 _tok = None
-def _tokenizer():
+def _id_to_token():
+    """Parse tokenizer.json directly — no tokenizers library needed.
+    Vocab is a list of [piece, score]; added_tokens override by id."""
     global _tok
     if _tok is None:
-        from tokenizers import Tokenizer
-        _tok = Tokenizer.from_file(str(TROCR_DIR / "tokenizer.json"))
+        import json
+        data = json.loads((TROCR_DIR / "tokenizer.json").read_text(encoding="utf-8"))
+        vocab = data["model"]["vocab"]
+        _tok = {i: p[0] for i, p in enumerate(vocab)}
+        for added in data.get("added_tokens", []):
+            _tok[added["id"]] = added["content"]
     return _tok
 
 def _read_crop(crop, beam_width=2, max_steps=48):
@@ -162,13 +168,10 @@ def _read_crop(crop, beam_width=2, max_steps=48):
         if all(b[0][-1] == 2 for b in beams):
             break
     _ids = [int(i) for i in beams[0][0][1:]]
-    _tok = _tokenizer()
-    if hasattr(_tok, "decode_batch"):
-        text = _tok.decode_batch([_ids], skip_special_tokens=True)[0]
-    else:  # old tokenizers on Render: manual SentencePiece detokenize
-        _special = {"<pad>", "</s>", "<s>", "<unk>", "<mask>"}
-        _pieces = [_tok.id_to_token(i) or "" for i in _ids]
-        text = "".join(p for p in _pieces if p not in _special).replace("▁", " ").strip()
+    _special = {"<pad>", "</s>", "<s>", "<unk>", "<mask>"}
+    _map = _id_to_token()
+    _pieces = [_map.get(i, "") for i in _ids]
+    text = "".join(p for p in _pieces if p not in _special).replace("▁", " ").strip()
     return re.sub(r"\s+", " ", text).strip()
 
 
