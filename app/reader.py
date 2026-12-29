@@ -162,7 +162,13 @@ def _read_crop(crop, beam_width=2, max_steps=48):
         if all(b[0][-1] == 2 for b in beams):
             break
     _ids = [int(i) for i in beams[0][0][1:]]
-    text = _tokenizer().decode_batch([_ids], skip_special_tokens=True)[0]
+    _tok = _tokenizer()
+    if hasattr(_tok, "decode_batch"):
+        text = _tok.decode_batch([_ids], skip_special_tokens=True)[0]
+    else:  # old tokenizers on Render: manual SentencePiece detokenize
+        _special = {"<pad>", "</s>", "<s>", "<unk>", "<mask>"}
+        _pieces = [_tok.id_to_token(i) or "" for i in _ids]
+        text = "".join(p for p in _pieces if p not in _special).replace("▁", " ").strip()
     return re.sub(r"\s+", " ", text).strip()
 
 
