@@ -1,34 +1,85 @@
 {
-  "split": "FUNSD official test (50 forms, untouched in training)",
-  "map50": 0.4254,
-  "map50_95": 0.2304,
-  "per_class": {
-    "header": {
-      "precision": 0.3663,
-      "recall": 0.3279,
-      "ap50": 0.2933
-    },
-    "question": {
-      "precision": 0.5261,
-      "recall": 0.611,
-      "ap50": 0.5352
-    },
-    "answer": {
-      "precision": 0.4436,
-      "recall": 0.5152,
-      "ap50": 0.4743
-    },
-    "other": {
-      "precision": 0.619,
-      "recall": 0.375,
-      "ap50": 0.3988
-    }
+ "split": "GNHK official test (172 pages, untouched in training)",
+ "map50": 0.7091,
+ "map50_95": 0.3281,
+ "per_class": {
+  "handwritten_line": {
+   "precision": 0.7101,
+   "recall": 0.5972,
+   "ap50": 0.6419
   },
-  "missing_field_logic_count_level": {
-    "note": "Count-level comparison per form vs GT linking relations; not box-level matching.",
-    "tp": 384,
-    "fp": 169,
-    "fn": 93,
-    "tn": 444
+  "paragraph": {
+   "precision": 0.6232,
+   "recall": 0.7801,
+   "ap50": 0.7763
   }
+ },
+ "transcription_sample": {
+  "lines": 47,
+  "cer": 0.4927,
+  "wer": 0.6357,
+  "examples": [
+   {
+    "page": "eng_AF_004",
+    "gt": "DFI Rocks",
+    "pred": "df0cc0cccccc9c0ccc0c0f0_1c k o c ker"
+   },
+   {
+    "page": "eng_AF_004",
+    "gt": "what I hope to achieve during this",
+    "pred": "what hopeful achieve"
+   },
+   {
+    "page": "eng_AF_004",
+    "gt": "period of memtorship",
+    "pred": "period"
+   },
+   {
+    "page": "eng_AF_004",
+    "gt": "improve my speaking and writing",
+    "pred": "g improve speaking"
+   },
+   {
+    "page": "eng_AF_004",
+    "gt": "Learn how to run a business",
+    "pred": "5 learn how to win a business"
+   },
+   {
+    "page": "eng_AF_004",
+    "gt": "things i need to do",
+    "pred": "throngs men"
+   },
+   {
+    "page": "eng_AF_007",
+    "gt": "A, B, F, G and H",
+    "pred": "a f or and h"
+   },
+   {
+    "page": "eng_AF_007",
+    "gt": "A",
+    "pred": "p.M.O.Occupation"
+   },
+   {
+    "page": "eng_AF_007",
+    "gt": "Explain the necessity for acquiring good note taking and",
+    "pred": "explain necessity for acquiring good note backing and"
+   },
+   {
+    "page": "eng_AF_007",
+    "gt": "note making techniques",
+    "pred": "note matching techniques"
+   },
+   {
+    "page": "eng_AF_007",
+    "gt": "B",
+    "pred": "iz"
+   },
+   {
+    "page": "eng_AF_007",
+    "gt": "list the methods of note taking & note making",
+    "pred": "lit the methods of note taking # note making"
+   }
+  ],
+  "note": "GT line boxes, TrOCR-small q8 ONNX, word segmentation; wild phone photos"
+ }
 }
