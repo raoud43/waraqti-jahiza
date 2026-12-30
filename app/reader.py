@@ -349,8 +349,9 @@ def read_page(img):
                 "chart": None, "chart_reason": msg, "annotated": _annotate(img, [])}
     plain = re.sub(r"^## ", "", doc, flags=re.M)
     eq_count = sum(1 for l in doc_lines if l.get("equation"))
-    chart = choose_chart([l["text"] for l in doc_lines if l["text"]])
+    chart = None if eq_count else choose_chart([l["text"] for l in doc_lines if l["text"] and not l.get("equation")])
     reason = chart["reason"] if chart else (
+        "هذه الصفحة معادلات رياضية، فلا رسم بياني هنا؛ المستند والملخص أنسب." if eq_count else
         "لا أرقام مصنّفة كافية في المحتوى، فالملخص أنسب من رسم بياني.")
     return {"gate": {"rejected": False, "message": "", "kind": kind,
                      "evidence": evidence},
