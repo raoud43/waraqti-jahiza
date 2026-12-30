@@ -285,6 +285,17 @@ def choose_chart(lines_text):
                 "reason": "رقمان مفتاحيان فقط، فعرضناهما كبطاقتين كبيرتين بدل رسم."}
     return None
 
+def _honest_summary(plain, eq_count, toks, common):
+    ratio = (sum(t in common for t in toks) / len(toks)) if toks else 0
+    if eq_count:
+        return (f"صفحة معادلات رياضية: رُصد {eq_count} سطر معادلات ووسم بالمربعات البرتقالية. "
+                "قراءة الرموز الرياضية بخط اليد ما تزال محدودة، فالمستند أدناه أفضل جهد للنسخ "
+                "ويحتاج مراجعة بشرية قبل الاعتماد.")
+    if len(toks) >= 12 and ratio < 0.08:
+        return ("جودة قراءة خط اليد في هذه الصفحة منخفضة، فلا نعرض ملخصًا قد يكون مضللًا. "
+                "المستند أدناه أفضل جهد للنسخ ويحتاج مراجعة.")
+    return summarize(plain)
+
 # ---------- page pipeline ----------
 def read_page(img):
     img = preprocess(img)
@@ -356,7 +367,7 @@ def read_page(img):
     return {"gate": {"rejected": False, "message": "", "kind": kind,
                      "evidence": evidence},
             "regions": regions, "document_md": doc,
-            "summary": (f"تحتوي الصفحة على {eq_count} سطر معادلات رياضية. " if eq_count else "") + summarize(plain), "chart": chart, "chart_reason": reason,
+            "summary": _honest_summary(plain, eq_count, toks, common), "chart": chart, "chart_reason": reason,
             "annotated": _annotate(img, regions)}
 
 def _annotate(img, regions):
