@@ -32,6 +32,8 @@ Live demo: https://waraqti-jahiza.onrender.com
 
 ![Portfolio hierarchy diagram](samples/portfolio-diagram.jpg)
 
+![Portfolio example result — digital paper with the interactive redrawn diagram](reports/example-portfolio-result.png)
+
 ## Screenshots
 
 - Home — upload a handwritten page and see how it was done.
