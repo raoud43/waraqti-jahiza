@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 YOLO_ONNX = ROOT / "models" / "lines.onnx"
 TROCR_DIR = ROOT / "models" / "trocr"
 CLASSES = ["line", "paragraph"]
-COLORS = {"heading": "#ec4899", "line": "#7c5cff", "paragraph": "#00a8a8"}
+COLORS = {"heading": "#ec4899", "line": "#7c5cff", "paragraph": "#00a8a8", "equation": "#f59e0b"}
 _sessions = {}
 
 def _sess(path):
@@ -212,11 +212,26 @@ def read_line(crop):
     return " ".join(words)
 
 # ---------- document / summary / chart ----------
+MATH_WORDS = re.compile(r"\b(lim|integral|dx|dy|sin|cos|tan|log|sqrt|sum|solve|equation|derivative)\b", re.I)
+MATH_SYMS = re.compile(r"[=+\-*/^<>∑∫√π∞Δ]|\d\s*[xyn]\b|\b[xyn]\s*[-+*/=]")
+def is_equation(text):
+    """Heuristic equation line: math symbols/keywords dominate the line."""
+    if not text.strip():
+        return False
+    syms = len(MATH_SYMS.findall(text))
+    words = len(re.findall(r"[A-Za-z]{2,}", text))
+    math_words = len(MATH_WORDS.findall(text))
+    return math_words >= 2 or (math_words >= 1 and (syms >= 1 or bool(re.search(r"\d", text)))) or syms >= 3 or (syms >= 2 and words <= 3)
+
 def build_document(lines):
     """lines: [{text, heading}] in reading order -> markdown with paragraphs."""
     blocks, cur = [], []
     for l in lines:
-        if l.get("heading"):
+        if l.get("equation"):
+            if cur:
+                blocks.append(" ".join(cur)); cur = []
+            blocks.append(f"**معادلة:** {l['text']}")
+        elif l.get("heading"):
             if cur:
                 blocks.append(" ".join(cur)); cur = []
             blocks.append(f"## {l['text']}")
@@ -308,10 +323,11 @@ def read_page(img):
         text = read_line(crop)
         heading = i == 0 and (y2 - y1) > 1.25 * med_h and len(text.split()) <= 8
         gap = (y1 - prev_bottom) if prev_bottom is not None else 0
-        doc_lines.append({"text": text, "heading": heading,
+        equation = is_equation(text)
+        doc_lines.append({"text": text, "heading": heading, "equation": equation,
                           "para_break": gap > 1.7 * med_h})
         prev_bottom = y2
-        regions.append({"label": "heading" if heading else "line",
+        regions.append({"label": "equation" if equation else "heading" if heading else "line",
                         "confidence": d["confidence"],
                         "box": [round(v, 1) for v in d["box"]], "text": text})
     for p in paras:
@@ -332,13 +348,14 @@ def read_page(img):
                 "regions": [], "document_md": "", "summary": "",
                 "chart": None, "chart_reason": msg, "annotated": _annotate(img, [])}
     plain = re.sub(r"^## ", "", doc, flags=re.M)
+    eq_count = sum(1 for l in doc_lines if l.get("equation"))
     chart = choose_chart([l["text"] for l in doc_lines if l["text"]])
     reason = chart["reason"] if chart else (
         "لا أرقام مصنّفة كافية في المحتوى، فالملخص أنسب من رسم بياني.")
     return {"gate": {"rejected": False, "message": "", "kind": kind,
                      "evidence": evidence},
             "regions": regions, "document_md": doc,
-            "summary": summarize(plain), "chart": chart, "chart_reason": reason,
+            "summary": (f"تحتوي الصفحة على {eq_count} سطر معادلات رياضية. " if eq_count else "") + summarize(plain), "chart": chart, "chart_reason": reason,
             "annotated": _annotate(img, regions)}
 
 def _annotate(img, regions):
