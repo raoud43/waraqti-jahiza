@@ -371,21 +371,6 @@ function App() {
               : cur.annotated
                 ? <img className="page" src={cur.annotated} alt="الصفحة مع مربعات العناوين والأسطر والفقرات" />
                 : <p className="reason">لا صورة موسومة لهذه الصفحة.</p>}
-            {cur.regions?.length > 0 && (
-              <>
-                <h3 className="regions-title">الأجزاء المكتشفة في هذه الصفحة</h3>
-                <div className="regions">
-                  {cur.regions.map((r, i) => (
-                    <div key={i} className="region" style={{ borderInlineStartColor: LABEL_COLOR[r.label] || '#7C5CFC' }}>
-                      <span className="chip" style={{ background: `${LABEL_COLOR[r.label] || '#7C5CFC'}22`, color: '#232946' }}>
-                        {LABEL_AR[r.label] || r.label}{r.confidence != null ? ` · ${pct(r.confidence)}` : ''}
-                      </span>
-                      <span className="region-text" dir="ltr">{r.text || ''}</span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
           </section>
         </>}
 
