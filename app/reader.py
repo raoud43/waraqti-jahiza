@@ -6,18 +6,22 @@ CV pipeline (course concepts, no LLM reader):
   -> YOLO11n ONNX detection (handwritten_line, paragraph) with NMS + confidence
   -> TrOCR-small ONNX (quantized) reading per line crop, reading order
   -> formatted document, extractive summary, chart only if numbers warrant.
-Arabic handwriting is future work; English only for now.
+Every stage also returns its evidence (the "trace") so the UI can show it.
+English only; Arabic handwriting is future work.
 """
-import base64, io, os, re
+import base64, io, os, re, time
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 YOLO_ONNX = ROOT / "models" / "lines.onnx"
 TROCR_DIR = ROOT / "models" / "trocr"
 CLASSES = ["line", "paragraph"]
-COLORS = {"heading": "#ec4899", "line": "#7c5cff", "paragraph": "#00a8a8", "equation": "#f59e0b"}
+CONF_THRESHOLD = 0.25
+IOU_THRESHOLD = 0.45
+CANDIDATE_FLOOR = 0.05   # lowest score sent to the UI's threshold explorer
+IMGSZ = 640
 _sessions = {}
 
 def _sess(path):
@@ -87,30 +91,45 @@ def nms(dets, iou_thr=0.45):
             keep.append(d)
     return keep
 
-def detect(img, conf_thr=0.25, imgsz=640):
+def letterbox(img, imgsz=IMGSZ):
+    """Resize keeping aspect ratio, then pad with grey to a square."""
     W, H = img.size
     scale = min(imgsz / W, imgsz / H)
     nw, nh = round(W * scale), round(H * scale)
     canvas = Image.new("RGB", (imgsz, imgsz), (114, 114, 114))
-    canvas.paste(img.resize((nw, nh)), ((imgsz - nw) // 2, (imgsz - nh) // 2))
+    pad_x, pad_y = (imgsz - nw) // 2, (imgsz - nh) // 2
+    canvas.paste(img.resize((nw, nh)), (pad_x, pad_y))
+    return canvas, scale, pad_x, pad_y
+
+def candidates(img, floor=CANDIDATE_FLOOR):
+    """Run YOLO once. Returns every box scoring >= floor (before NMS),
+    in the coordinates of `img`, plus what the UI needs to explain the step."""
+    W, H = img.size
+    canvas, scale, pad_x, pad_y = letterbox(img)
     x = np.asarray(canvas, dtype=np.float32).transpose(2, 0, 1)[None] / 255.0
-    out = _sess(YOLO_ONNX).run(None, {"images": x})[0][0]  # (4+nc, N)
+    out = _sess(YOLO_ONNX).run(None, {"images": x})[0]  # (1, 4+nc, N)
     dets = []
-    for row in out.T:
+    for row in out[0].T:
         cls = int(np.argmax(row[4:])); conf = float(row[4 + cls])
-        if conf < conf_thr:
+        if conf < floor:
             continue
         cx, cy, w, h = row[:4]
-        x1 = (cx - w/2 - (imgsz - nw)/2) / scale
-        y1 = (cy - h/2 - (imgsz - nh)/2) / scale
-        x2 = (cx + w/2 - (imgsz - nw)/2) / scale
-        y2 = (cy + h/2 - (imgsz - nh)/2) / scale
-        box = [float(max(0, x1)), float(max(0, y1)),
-               float(min(W, x2)), float(min(H, y2))]
+        box = [float(max(0, (cx - w/2 - pad_x) / scale)),
+               float(max(0, (cy - h/2 - pad_y) / scale)),
+               float(min(W, (cx + w/2 - pad_x) / scale)),
+               float(min(H, (cy + h/2 - pad_y) / scale))]
         if box[2] - box[0] < 12 or box[3] - box[1] < 6:
             continue
-        dets.append({"label": CLASSES[cls], "confidence": round(conf, 3), "box": box})
-    return nms(dets)
+        dets.append({"label": CLASSES[cls], "confidence": round(conf, 3),
+                     "box": [round(v, 1) for v in box]})
+    dets.sort(key=lambda d: -d["confidence"])
+    info = {"canvas": canvas, "input_shape": list(x.shape), "output_shape": list(out.shape),
+            "scale": round(scale, 4), "pad_x": pad_x, "pad_y": pad_y}
+    return dets[:600], info
+
+def detect(img, conf_thr=CONF_THRESHOLD):
+    dets, _ = candidates(img)
+    return nms([d for d in dets if d["confidence"] >= conf_thr], IOU_THRESHOLD)
 
 # ---------- TrOCR ONNX reading ----------
 _tok = None
@@ -127,7 +146,7 @@ def _id_to_token():
             _tok[added["id"]] = added["content"]
     return _tok
 
-def _read_crop(crop, beam_width=2, max_steps=48):
+def _read_crop(crop, beam_width=2, max_steps=64):
     # grayscale + autocontrast: TrOCR was trained on grey IAM scans;
     # coloured phone photos read measurably better this way (tested on GNHK).
     crop = ImageOps.autocontrast(crop.convert("L")).convert("RGB")
@@ -154,6 +173,11 @@ def _read_crop(crop, beam_width=2, max_steps=48):
             outs = dec.run(None, feed)
             names = [o.name for o in dec.get_outputs()]
             newpast = {n: v for n, v in zip(names, outs) if n.startswith("present")}
+            if past:
+                # The merged decoder returns the image (cross-attention) cache only on
+                # the first step; later steps return it empty. Keep the first one,
+                # otherwise the model stops seeing the image after two tokens.
+                newpast.update({k: v for k, v in past.items() if ".encoder." in k})
             logits = outs[0][0, -1].astype(np.float64)
             logp = logits - logits.max() - np.log(np.exp(logits - logits.max()).sum())
             seen_trigrams = {tuple(ids[i:i+3]) for i in range(len(ids) - 2)}
@@ -167,49 +191,19 @@ def _read_crop(crop, beam_width=2, max_steps=48):
         beams = sorted(cand, key=lambda b: -b[1] / max(1, len(b[0]) - 1) ** 0.7)[:beam_width]
         if all(b[0][-1] == 2 for b in beams):
             break
-    _ids = [int(i) for i in beams[0][0][1:]]
+    ids, total, _ = beams[0]
     _special = {"<pad>", "</s>", "<s>", "<unk>", "<mask>"}
     _map = _id_to_token()
-    _pieces = [_map.get(i, "") for i in _ids]
-    text = "".join(p for p in _pieces if p not in _special).replace("▁", " ").strip()
-    return re.sub(r"\s+", " ", text).strip()
-
-
-def _word_segments(crop):
-    """Segmentation: ink mask + vertical projection -> word boxes in a line."""
-    g = np.asarray(ImageOps.autocontrast(crop.convert("L")))
-    mask = g < min(170.0, max(70.0, g.mean() - 1.3 * g.std()))
-    mask[mask.mean(axis=1) > 0.8] = False  # remove ruled-paper lines
-    cols = mask.sum(axis=0) >= 2
-    segs, start = [], None
-    gap_thr = max(8, crop.height // 6)
-    gap = 0
-    for x, c in enumerate(cols):
-        if c:
-            if start is None:
-                start = x
-            gap = 0; last = x
-        elif start is not None:
-            gap += 1
-            if gap > gap_thr:
-                segs.append((start, last)); start = None; gap = 0
-    if start is not None:
-        segs.append((start, last))
-    return [(a, b) for a, b in segs if b - a >= 4]
+    text = "".join(p for p in (_map.get(int(t), "") for t in ids[1:]) if p not in _special)
+    text = re.sub(r"\s+", " ", text.replace("\u2581", " ")).strip()
+    text = re.sub(r"\s+([.,!?;:])", r"\1", text)
+    # geometric mean token probability: a rough, uncalibrated reading score
+    score = float(np.exp(total / max(1, len(ids) - 1)))
+    return text, round(score, 3)
 
 def read_line(crop):
-    words = []
-    for a, b in _word_segments(crop):
-        pad = 6
-        w = crop.crop((max(0, a - pad), 0, min(crop.width, b + pad), crop.height))
-        t = _read_crop(w, max_steps=20)
-        # keep first word only; decoder sometimes continues past the word
-        t = t.split()[0] if t.split() else ""
-        if t:
-            words.append(t)
-    if not words:
-        return _read_crop(crop)
-    return " ".join(words)
+    """TrOCR is a line recogniser: give it the whole detected line."""
+    return _read_crop(crop)[0]
 
 # ---------- document / summary / chart ----------
 MATH_WORDS = re.compile(r"\b(lim|integral|dx|dy|sin|cos|tan|log|sqrt|sum|solve|equation|derivative)\b", re.I)
@@ -230,7 +224,7 @@ def build_document(lines):
         if l.get("equation"):
             if cur:
                 blocks.append(" ".join(cur)); cur = []
-            blocks.append(f"**معادلة:** {l['text']}")
+            blocks.append(f"**Equation:** {l['text']}")
         elif l.get("heading"):
             if cur:
                 blocks.append(" ".join(cur)); cur = []
@@ -273,111 +267,123 @@ def choose_chart(lines_text):
         total = sum(values)
         if total > 0 and all(0 <= v <= total for v in values) and \
            any("%" in t for t in lines_text):
-            return {"type": "pie", "title": "النسب من المحتوى", "labels": labels,
+            return {"type": "pie", "title": "Shares found on the page", "labels": labels,
                     "values": values,
-                    "reason": "اخترنا رسمًا دائريًا لأن الأرقام نسب من كلٍّ واحد."}
-        return {"type": "bar", "title": "القيم من المحتوى", "labels": labels,
+                    "reason": "Pie chart, because the numbers are percentages of one whole."}
+        return {"type": "bar", "title": "Values found on the page", "labels": labels,
                 "values": values,
-                "reason": "اخترنا رسم أعمدة لأن المحتوى أرقام مصنّفة بفئات، والأعمدة تُظهر المقارنة بوضوح."}
+                "reason": "Bar chart, because the page holds labelled amounts and bars compare them clearly."}
     if len(pairs) == 2:
-        return {"type": "kpi", "title": "أرقام مفتاحية",
+        return {"type": "kpi", "title": "Key numbers",
                 "labels": [p[0] for p in pairs], "values": [p[1] for p in pairs],
-                "reason": "رقمان مفتاحيان فقط، فعرضناهما كبطاقتين كبيرتين بدل رسم."}
+                "reason": "Only two labelled numbers, so they are shown as two figures instead of a chart."}
     return None
 
 def _honest_summary(plain, eq_count, toks, common):
     ratio = (sum(t in common for t in toks) / len(toks)) if toks else 0
     if eq_count:
-        return (f"صفحة معادلات رياضية: رُصد {eq_count} سطر معادلات ووسم بالمربعات البرتقالية. "
-                "قراءة الرموز الرياضية بخط اليد ما تزال محدودة، فالمستند أدناه أفضل جهد للنسخ "
-                "ويحتاج مراجعة بشرية قبل الاعتماد.")
+        return (f"Math page: {eq_count} equation line(s) detected. Reading handwritten math "
+                "symbols is still limited, so treat the document as a draft and check it by hand.")
     if len(toks) >= 12 and ratio < 0.08:
-        return ("جودة قراءة خط اليد في هذه الصفحة منخفضة، فلا نعرض ملخصًا قد يكون مضللًا. "
-                "المستند أدناه أفضل جهد للنسخ ويحتاج مراجعة.")
+        return ("Reading quality on this page is low, so no summary is shown that could mislead. "
+                "The document is a best-effort draft that needs review.")
     return summarize(plain)
 
 # ---------- page pipeline ----------
+COMMON = set("""the and of to a in is i for on with my we it this that are was be or an at by from have
+not but what all were when your can had her one our out day get has him his how man new now old see two
+way who did its let put say she too use""".split())
+
+def data_url(img, fmt="JPEG"):
+    buf = io.BytesIO()
+    img.save(buf, format=fmt, **({"quality": 82} if fmt == "JPEG" else {}))
+    return f"data:image/{fmt.lower()};base64," + base64.b64encode(buf.getvalue()).decode()
+
+def _thumb(img, side=900):
+    out = img.copy(); out.thumbnail((side, side)); return out
+
 def read_page(img):
+    clock = time.perf_counter
+    original = list(img.size)
+    t0 = clock()
     img = preprocess(img)
+    t1 = clock()
     kind, evidence = classify_page(img)
-    dets = detect(img) if YOLO_ONNX.exists() else []
+    mask = _thumb(Image.fromarray((~ink_mask(img) * 255).astype(np.uint8)))
+    t2 = clock()
+    cands, info = candidates(img)
+    dets = nms([d for d in cands if d["confidence"] >= CONF_THRESHOLD], IOU_THRESHOLD)
+    t3 = clock()
     lines = sorted([d for d in dets if d["label"] == "line"],
                    key=lambda d: (d["box"][1] + d["box"][3]) / 2)
     paras = [d for d in dets if d["label"] == "paragraph"]
-    # gate: no line structure -> honest refusal, no invented text
+    canvas = info.pop("canvas")
+    trace = {
+        "original_size": original, "processed_size": list(img.size),
+        "model_input": data_url(canvas), "ink_mask": data_url(mask, "PNG"),
+        **info,
+        "candidates": cands, "candidate_floor": CANDIDATE_FLOOR,
+        "conf_threshold": CONF_THRESHOLD, "iou_threshold": IOU_THRESHOLD,
+        "timings_ms": {"preprocess": round((t1 - t0) * 1000), "gate": round((t2 - t1) * 1000),
+                       "detect": round((t3 - t2) * 1000), "read": 0},
+    }
+    base = {"image": data_url(img), "width": img.width, "height": img.height, "trace": trace}
+
+    def rejected(message, why, kind_=kind):
+        return {**base, "gate": {"rejected": True, "message": message, "rule": why,
+                                 "kind": kind_, "evidence": evidence},
+                "regions": [], "document_md": "", "summary": "",
+                "chart": None, "chart_reason": ""}
+
     if (kind == "other" and evidence.get("reason")) or len(lines) < 2:
-        msg = ("هذه الصفحة لا تبدو صفحة خط يد إنجليزية فيها أسطر واضحة، "
-               "فلم نرسم مربعات ولم نخترع نصًا. جرّبي صورة أوضح لصفحة مكتوبة "
-               "بخط اليد بالإنجليزية (العربية خطوة قادمة).")
-        return {"gate": {"rejected": True, "message": msg, "kind": kind,
-                         "evidence": evidence},
-                "regions": [], "document_md": "", "summary": "",
-                "chart": None, "chart_reason": msg, "annotated": _annotate(img, [])}
-    med_line_h = sorted(d["box"][3]-d["box"][1] for d in lines)[len(lines)//2]
-    if len(lines) >= 18 and med_line_h / img.height < 0.028:
-        msg = ("هذه الصفحة تبدو نصًا مطبوعًا كثيفًا لا خط يد، فلم نرسم مربعات ولم نخترع نصًا. "
-               "النطاق الحالي: خط يد إنجليزي فقط.")
-        return {"gate": {"rejected": True, "message": msg, "kind": "print",
-                         "evidence": evidence},
-                "regions": [], "document_md": "", "summary": "",
-                "chart": None, "chart_reason": msg, "annotated": _annotate(img, [])}
-    # heading: first line, short, taller than median
-    hs = sorted(d["box"][3] - d["box"][1] for d in lines)
-    med_h = hs[len(hs) // 2]
+        why = evidence.get("reason") or f"only {len(lines)} text line(s) detected"
+        return rejected("This image does not look like a page of English handwriting with clear "
+                        "lines, so nothing was transcribed. Try a sharper, well-lit photo.", why)
+    med_h = sorted(d["box"][3] - d["box"][1] for d in lines)[len(lines) // 2]
+    if len(lines) >= 18 and med_h / img.height < 0.028:
+        return rejected("This looks like dense printed text, not handwriting, so nothing was "
+                        "transcribed. Nibra reads English handwriting only.",
+                        "many small, tightly packed lines", "print")
+
     regions, doc_lines = [], []
     prev_bottom = None
     for i, d in enumerate(lines):
         x1, y1, x2, y2 = [int(v) for v in d["box"]]
-        pad_x, pad_y = 6, 4
-        crop = img.crop((max(0, x1 - pad_x), max(0, y1 - pad_y),
-                         min(img.width, x2 + pad_x), min(img.height, y2 + pad_y)))
-        text = read_line(crop)
+        crop = img.crop((max(0, x1 - 6), max(0, y1 - 4),
+                         min(img.width, x2 + 6), min(img.height, y2 + 4)))
+        text, score = _read_crop(crop)
         heading = i == 0 and (y2 - y1) > 1.25 * med_h and len(text.split()) <= 8
         gap = (y1 - prev_bottom) if prev_bottom is not None else 0
         equation = is_equation(text)
         doc_lines.append({"text": text, "heading": heading, "equation": equation,
                           "para_break": gap > 1.7 * med_h})
         prev_bottom = y2
+        small = crop.copy(); small.thumbnail((640, 120))
         regions.append({"label": "equation" if equation else "heading" if heading else "line",
-                        "confidence": d["confidence"],
-                        "box": [round(v, 1) for v in d["box"]], "text": text})
+                        "confidence": d["confidence"], "box": d["box"], "text": text,
+                        "reading_score": score, "crop": data_url(small)})
     for p in paras:
         inside = [r["text"] for r in regions
                   if p["box"][1] - 4 <= r["box"][1] and r["box"][3] <= p["box"][3] + 4]
         regions.append({"label": "paragraph", "confidence": p["confidence"],
-                        "box": [round(v, 1) for v in p["box"]],
-                        "text": " ".join(inside)})
+                        "box": p["box"], "text": " ".join(inside)})
     regions.sort(key=lambda r: (r["box"][1], 0 if r["label"] == "paragraph" else 1))
+    trace["timings_ms"]["read"] = round((clock() - t3) * 1000)
+
     doc = build_document([l for l in doc_lines if l["text"]])
     toks = re.findall(r"[A-Za-z']+", doc.lower())
-    common = {"the","and","of","to","a","in","is","i","for","on","with","my","we","it","this","that","are","was","be","or","an","at","by","from","have","not","but","what","all","were","when","your","can","had","her","one","our","out","day","get","has","him","his","how","man","new","now","old","see","two","way","who","did","its","let","put","say","she","too","use"}
-    if len(toks) >= 12 and sum(t in common for t in toks) / len(toks) < 0.04:
-        msg = ("لم نتعرف على خط يد إنجليزي واضح في هذه الصفحة (قد تكون عربية أو مطبوعة)، "
-               "فلم نعرض نصًا مخترعًا. النطاق الحالي: خط يد إنجليزي فقط، والعربية خطوة قادمة.")
-        return {"gate": {"rejected": True, "message": msg, "kind": kind,
-                         "evidence": evidence},
-                "regions": [], "document_md": "", "summary": "",
-                "chart": None, "chart_reason": msg, "annotated": _annotate(img, [])}
+    if len(toks) >= 12 and sum(t in COMMON for t in toks) / len(toks) < 0.04:
+        return rejected("No clear English handwriting was recognised (the page may be Arabic or "
+                        "printed), so no text is shown.", "almost no common English words")
     plain = re.sub(r"^## ", "", doc, flags=re.M)
-    eq_count = sum(1 for l in doc_lines if l.get("equation"))
-    chart = None if eq_count else choose_chart([l["text"] for l in doc_lines if l["text"] and not l.get("equation")])
+    eq_count = sum(1 for l in doc_lines if l["equation"])
+    chart = None if eq_count else choose_chart(
+        [l["text"] for l in doc_lines if l["text"] and not l["equation"]])
     reason = chart["reason"] if chart else (
-        "هذه الصفحة معادلات رياضية، فلا رسم بياني هنا؛ المستند والملخص أنسب." if eq_count else
-        "لا أرقام مصنّفة كافية في المحتوى، فالملخص أنسب من رسم بياني.")
-    return {"gate": {"rejected": False, "message": "", "kind": kind,
-                     "evidence": evidence},
+        "This page holds equations, so no chart is drawn." if eq_count else
+        "Not enough labelled numbers on the page to justify a chart.")
+    return {**base,
+            "gate": {"rejected": False, "message": "", "rule": "", "kind": kind, "evidence": evidence},
             "regions": regions, "document_md": doc,
-            "summary": _honest_summary(plain, eq_count, toks, common), "chart": chart, "chart_reason": reason,
-            "annotated": _annotate(img, regions)}
-
-def _annotate(img, regions):
-    out = img.copy(); d = ImageDraw.Draw(out)
-    for r in regions:
-        c = COLORS.get(r["label"], "#7c5cff")
-        d.rectangle(r["box"], outline=c, width=3)
-        tag = f"{r['label']} {int(r['confidence']*100)}%"
-        tx, ty = r["box"][0], max(0, r["box"][1] - 16)
-        d.rectangle([tx, ty, tx + 8 * len(tag), ty + 15], fill=c)
-        d.text((tx + 3, ty + 2), tag, fill="white")
-    buf = io.BytesIO(); out.save(buf, format="PNG")
-    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+            "summary": _honest_summary(plain, eq_count, toks, COMMON),
+            "chart": chart, "chart_reason": reason}
