@@ -14,7 +14,7 @@
    "ap50": 0.7763
   }
  },
- "transcription_sample": {
+ "transcription_before_fix": {
   "lines": 47,
   "cer": 0.4927,
   "wer": 0.6357,
@@ -80,6 +80,7 @@
     "pred": "lit the methods of note taking # note making"
    }
   ],
-  "note": "GT line boxes, TrOCR-small q8 ONNX, word segmentation; wild phone photos"
+  "note": "GT line boxes, TrOCR-small q8 ONNX, word segmentation; wild phone photos",
+  "status": "Measured before the decoder cache fix. Out of date: re-run evaluate_reader.py."
  }
 }
