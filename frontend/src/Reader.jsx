@@ -21,7 +21,47 @@ function InteractiveFigure({ f, i }) {
   )
 }
 
-function DocumentView({ md, figures }) {
+function InteractiveDiagram({ regions }) {
+  const nodes = (regions || []).filter(r => r.text && r.box && r.label !== 'paragraph')
+    .slice(0, 24)
+  const [sel, setSel] = useState(null)
+  if (nodes.length < 3) return null
+  const maxX = Math.max(...nodes.map(n => n.box[2]), 1)
+  const maxY = Math.max(...nodes.map(n => n.box[3]), 1)
+  const cx = n => (n.box[0] + n.box[2]) / 2 / maxX * 100
+  const cy = n => (n.box[1] + n.box[3]) / 2 / maxY * 100
+  const parent = nodes.map((n, i) => {
+    let best = -1, bd = 1e9
+    nodes.forEach((m, j) => { if (cy(m) < cy(n) - 4) {
+      const d = Math.abs(cx(m) - cx(n)) + (cy(n) - cy(m)) * 0.4
+      if (d < bd) { bd = d; best = j } } })
+    return best
+  })
+  return (
+    <div className="diagram-wrap">
+      <h3>Interactive diagram — redrawn from your page</h3>
+      <p className="muted">Nodes are the labels read from the page, placed where they were drawn. Hover or tap a node.</p>
+      <div className="diagram-stage">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="diagram-lines">
+          {parent.map((par, i) => par >= 0 && (
+            <line key={i} x1={cx(nodes[par])} y1={cy(nodes[par])} x2={cx(nodes[i])} y2={cy(nodes[i])}
+              stroke={sel === i || sel === par ? '#1512D3' : '#b9c2e8'} strokeWidth={sel === i ? 0.7 : 0.35} />
+          ))}
+        </svg>
+        {nodes.map((n, i) => (
+          <button key={i} className={'diagram-node' + (sel === i ? ' sel' : '')}
+            style={{ left: cx(n) + '%', top: cy(n) + '%' }}
+            onMouseEnter={() => setSel(i)} onClick={() => setSel(i)} title={n.text}>
+            {n.text.slice(0, 28)}
+          </button>
+        ))}
+      </div>
+      {sel !== null && <p><b>{nodes[sel].text}</b> · {nodes[sel].label} · confidence {Math.round((nodes[sel].confidence || 0) * 100)}%</p>}
+    </div>
+  )
+}
+
+function DocumentView({ md, figures, regions }) {
   const figs = figures || []
   const blocks = (md || '').split(/\n{2,}/).map(b => b.trim()).filter(Boolean)
   if (!blocks.length) return <p className="muted">No readable text on this page.</p>
@@ -34,6 +74,7 @@ function DocumentView({ md, figures }) {
         return <p key={i}>{b}</p>
       })}
       {figs.map((f, i) => <InteractiveFigure key={'fig'+i} f={f} i={i} />)}
+      <InteractiveDiagram regions={regions} />
     </div>
   )
 }
@@ -163,7 +204,7 @@ export default function Reader() {
             </div>
             {editing
               ? <textarea aria-label="Document text" rows="14" value={text} onChange={e => setText(e.target.value)} />
-              : <DocumentView md={text} figures={page.figures} />}
+              : <DocumentView md={text} figures={page.figures} regions={page.regions} />}
             <h2>Summary</h2>
             {result.summary.split('\n\n').map((s, i) => <p key={i}>{s}</p>)}
             <h2>Chart</h2>

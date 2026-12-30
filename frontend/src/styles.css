@@ -106,3 +106,9 @@ thead th{border-bottom:2px solid var(--ink)}
 
 .figure-stage{overflow:hidden;border:1px solid #e8e2d4;border-radius:10px;background:#fff;cursor:zoom-in}
 .figure-stage img{width:100%;display:block;transition:transform .18s ease}
+
+.diagram-wrap{margin-top:18px}
+.diagram-stage{position:relative;height:420px;border:1px solid #e8e2d4;border-radius:12px;background:linear-gradient(#fffdf7,#f4f6ff);overflow:hidden}
+.diagram-lines{position:absolute;inset:0;width:100%;height:100%}
+.diagram-node{position:absolute;transform:translate(-50%,-50%);background:#fff;border:1.5px solid #1512D3;color:#1512D3;border-radius:8px;padding:4px 8px;font-size:12px;max-width:150px;cursor:pointer;box-shadow:0 2px 8px rgba(21,18,211,.12)}
+.diagram-node:hover,.diagram-node.sel{background:#1512D3;color:#fff}
