@@ -25,7 +25,8 @@ function InteractiveDiagram({ regions }) {
   const nodes = (regions || []).filter(r => r.text && r.box && r.label !== 'paragraph')
     .slice(0, 24)
   const [sel, setSel] = useState(null)
-  if (nodes.length < 3) return null
+  const short = nodes.filter(n => n.text.trim().split(/\s+/).length <= 3).length
+  if (nodes.length < 3 || short / nodes.length < 0.7) return null
   const maxX = Math.max(...nodes.map(n => n.box[2]), 1)
   const maxY = Math.max(...nodes.map(n => n.box[3]), 1)
   const cx = n => (n.box[0] + n.box[2]) / 2 / maxX * 100
