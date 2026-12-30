@@ -103,3 +103,6 @@ thead th{border-bottom:2px solid var(--ink)}
 .paper-figure{margin:16px 0;text-align:center}
 .paper-figure img{max-width:100%;border:1px solid #e8e2d4;border-radius:10px;background:#fff}
 .paper-figure figcaption{color:#666;font-size:.85em;margin-top:6px}
+
+.figure-stage{overflow:hidden;border:1px solid #e8e2d4;border-radius:10px;background:#fff;cursor:zoom-in}
+.figure-stage img{width:100%;display:block;transition:transform .18s ease}

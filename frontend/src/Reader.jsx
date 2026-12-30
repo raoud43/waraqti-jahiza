@@ -4,6 +4,23 @@ import Pipeline from './Pipeline.jsx'
 import Chart from './Chart.jsx'
 import { download, editDistance, normalise, pct, plainText } from './util.js'
 
+function InteractiveFigure({ f, i }) {
+  const [zoom, setZoom] = useState(1)
+  const [pos, setPos] = useState({ x: 50, y: 50 })
+  return (
+    <figure className="paper-figure">
+      <div className="figure-stage" title="Hover to zoom, move to pan, click to reset"
+        onMouseMove={e => { const r = e.currentTarget.getBoundingClientRect()
+          setPos({ x: (e.clientX - r.left) / r.width * 100, y: (e.clientY - r.top) / r.height * 100 }); setZoom(2) }}
+        onMouseLeave={() => setZoom(1)} onClick={() => setZoom(zoom === 1 ? 2 : 1)}>
+        <img src={f.image} alt={'Chart or diagram from the page, figure ' + (i+1)}
+          style={{ transform: `scale(${zoom})`, transformOrigin: `${pos.x}% ${pos.y}%` }} />
+      </div>
+      <figcaption>Figure {i+1} — from your page. Hover to zoom and pan.</figcaption>
+    </figure>
+  )
+}
+
 function DocumentView({ md, figures }) {
   const figs = figures || []
   const blocks = (md || '').split(/\n{2,}/).map(b => b.trim()).filter(Boolean)
@@ -16,12 +33,7 @@ function DocumentView({ md, figures }) {
         if (b.startsWith('**Equation:**')) return <p key={i}><b>Equation:</b> {b.slice(13)}</p>
         return <p key={i}>{b}</p>
       })}
-      {figs.map((f, i) => (
-        <figure key={'fig'+i} className="paper-figure">
-          <img src={f.image} alt={'Chart or diagram from the page, figure ' + (i+1)} />
-          <figcaption>Figure {i+1} — chart/diagram carried from your page unchanged</figcaption>
-        </figure>
-      ))}
+      {figs.map((f, i) => <InteractiveFigure key={'fig'+i} f={f} i={i} />)}
     </div>
   )
 }
