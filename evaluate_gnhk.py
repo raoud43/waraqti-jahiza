@@ -1,7 +1,7 @@
 """Evaluate detector on GNHK official test split + transcription CER/WER sample."""
 import json, re, sys
 from pathlib import Path
-sys.path.insert(0, "deploy-space/app")
+sys.path.insert(0, "app")
 from PIL import Image
 from ultralytics import YOLO
 import reader
@@ -26,7 +26,7 @@ print(json.dumps(metrics, indent=1))
 # export ONNX + parity/memory handled in report script
 m.export(format="onnx", imgsz=640, simplify=True)
 onnx_src = weights.with_suffix(".onnx")
-dest = ROOT / "deploy-space/models/lines.onnx"
+dest = ROOT / "models/lines.onnx"
 dest.write_bytes(onnx_src.read_bytes())
 print("onnx ->", dest, dest.stat().st_size)
 
@@ -59,5 +59,5 @@ metrics["transcription_sample"] = {
     "wer": round(we / max(1, wn), 4), "examples": examples[:12],
     "note": "GT line boxes, TrOCR-small q8 ONNX, word segmentation; wild phone photos"}
 print(json.dumps(metrics["transcription_sample"], indent=1))
-(ROOT / "deploy-space/reports/metrics.json").write_text(json.dumps(metrics, indent=1))
+(ROOT / "reports/metrics.json").write_text(json.dumps(metrics, indent=1))
 (ROOT / "reports/metrics-gnhk.json").write_text(json.dumps(metrics, indent=1))

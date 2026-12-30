@@ -1,80 +1,117 @@
 # Nibra
 
-Photograph or upload a page of **English handwriting** and computer-vision
-models label every heading / line / paragraph region, read the content, and
-return (1) a formatted digital document with the transcribed text,
-(2) an extractive summary, and (3) a chart **only if** the content contains
-categorised numbers — otherwise the summary alone, with an Arabic sentence
-explaining the choice. No question/answer field forcing. Arabic handwriting
-is future work; the current scope is English only, stated in the UI.
+Nibra turns a photo of an English handwritten page into editable text. A detector
+finds each line and paragraph, a transformer reads each line, and the app shows
+every step of the pipeline with the real values from that run. It is for anyone
+who wants their paper notes as text they can search, copy and correct.
+
+[Course repository](https://github.com/snow10100/sda-aie-212) ·
+Live demo: https://waraqti-jahiza.onrender.com
 
 ## Team
-[Add team name and members' GitHub usernames before submission.]
 
-## Pipeline (course concepts, applied)
-1. **Preprocessing / segmentation** — EXIF orientation, resize, autocontrast;
-   ink mask with ruled-line removal; word segmentation by vertical projection.
-2. **Classification gate** — ink/band heuristics classify handwriting vs
-   print vs other; non-handwriting pages are refused with a clear Arabic
-   message instead of invented text (heuristic, not a trained classifier —
-   stated honestly).
-3. **YOLO11n detection** — fine-tuned (transfer learning from COCO weights)
-   on GNHK to detect `handwritten_line` and `paragraph`; NMS, confidence
-   threshold, clipped boxes. Heading = first short, taller line (heuristic).
-4. **Reading** — each line crop is word-segmented and read by
-   TrOCR-small-handwritten (Microsoft, MIT), quantized ONNX (q8), beam
-   search with no-repeat-trigram; reading order top-to-bottom, paragraph
-   grouping by vertical gaps. No LLM/Gemini reader.
-5. **Summary / chart rules** — extractive summary; bar for categorised
-   amounts, pie for percentages, KPI cards for two key numbers, otherwise
-   summary only with the reason shown.
-6. **ONNX edge deployment** — detector + TrOCR run as ONNX on CPU;
-   measured peak ≈370 MB locally, inside Render free tier's 512 MB.
+[Add your team name and members' GitHub usernames.]
+
+## Example
+
+| Input | Model prediction | What the answer means |
+| --- | --- | --- |
+| [`samples/synthetic-notes.png`](samples/synthetic-notes.png), a **synthetic** page drawn with a handwriting font | All seven lines found. Text read with small punctuation differences. Bar chart of Travel, Hotel, Food | The pipeline works end to end on clean writing. It says nothing about accuracy on real handwriting |
+
+![Result page](reports/ui-result.png)
 
 ## Dataset
-- **GNHK** — GoodNotes Handwriting Kollection (Lee, Chung & Lee, ICDAR 2021),
-  camera-captured English handwriting pages, **CC BY 4.0**
-  (https://github.com/GoodNotes/GNHK-dataset), via the HF re-upload
+
+- **Name and source** — GNHK, GoodNotes Handwriting Kollection (Lee, Chung and Lee, ICDAR 2021),
+  https://github.com/GoodNotes/GNHK-dataset, via the Hugging Face re-upload
   `aryaman27/goodnotes-handwritten-dataset`.
-- Used here: 103 train / 11 val pages carved from the official train split
-  (download subset, seed 42) and the **official 172-page test split untouched
-  until evaluation**. Word polygons grouped by official `line_idx` into line
-  boxes (handwritten words only); paragraph boxes are unions of consecutive
-  lines with small gaps (derived labels, stated honestly).
-- **Limitation:** wild phone photos vary in lighting/rotation; some pages
-  contain print, maths, or crossed-out text. English only.
+- **Why it fits** — camera photos of English handwriting with word outlines, text and line numbers.
+- **Split** — 103 training and 11 validation pages from part of the official training set (seed 42),
+  and the official 172-page test set.
+- **Labels** — `prepare_gnhk.py` groups handwritten words by line number into line boxes. Paragraph
+  boxes are derived by a rule (consecutive lines with small gaps), not labelled by people.
+- **Limitation** — few training pages; uneven lighting and rotation; some print, maths and crossed-out
+  words; English only.
+- **Usage terms** — CC BY 4.0 (cite the paper).
 
-## Model & training
-- YOLO11n (Ultralytics, AGPL-3.0), transfer learning, 18 epochs @640 CPU
-  (stopped early; best checkpoint by val mAP), augmentation: rotation ±5°,
-  translate/scale, perspective, HSV brightness — simulating phone photos;
-  no flips (text direction matters). Script: `train_gnhk.py` (project root).
-- Trade-off vs a VLM reader: a VLM reads whole pages more accurately but
-  hides the CV concepts, needs GPU/API, and cannot show per-line labels with
-  confidence; our pipeline is inspectable and runs free on CPU.
+## Model
 
-## Evaluation (held-out, honest)
-- Detector on GNHK official test (172 pages, 2,445 instances):
-  **mAP@0.5 = 0.709, mAP@0.5:0.95 = 0.328**;
-  handwritten_line P 0.710 / R 0.597 / AP50 0.642;
-  paragraph P 0.623 / R 0.780 / AP50 0.776. (`reports/metrics.json`)
-- Transcription sample (47 lines, GT boxes, wild pages):
-  **CER 0.49, WER 0.64** — TrOCR-small is weak on wild phone photos;
-  clean, well-lit, separated handwriting reads far better. This is the main
-  known limitation and the first improvement target (larger TrOCR / fine-tune).
-- Failure cases: merged lines on sparse large writing, ruled-paper
-  interference, decoder word errors on names/numbers.
+- **Detector** — YOLO11n (Ultralytics, AGPL-3.0), fine-tuned from COCO weights with `train_gnhk.py`.
+  Two classes: line, paragraph. Exported to `models/lines.onnx`.
+- **Reader** — TrOCR-small handwritten (Microsoft, MIT), quantised ONNX, split into parts under
+  `models/trocr/` and joined at build time.
+- **Why we chose it** — two small models run on a free CPU server and each step can be inspected.
+  Trade-off: a large vision-language model would likely read messy pages better, but needs a GPU or
+  a paid service and hides the steps.
+- **How we used it** — the detector was fine-tuned; the reader is used as published.
 
-## Run
+## How to run the project
+
+Needs Python 3.12 and Node 20 or newer.
+
 ```bash
 pip install -r requirements.txt
-python app/server.py   # http://127.0.0.1:8766
+cat models/trocr/encoder.onnx.part-* > models/trocr/encoder.onnx
+cat models/trocr/decoder.onnx.part-* > models/trocr/decoder.onnx
+cd frontend && npm install && npm run build && cd ..
+python app/server.py
 ```
-Docker/Render: `Dockerfile` builds the React frontend and serves API + UI
-from one process; `render.yaml` defines the free web service.
-Live: https://waraqti-jahiza.onrender.com
 
-## Credits & licences
-GNHK CC BY 4.0 (cite Lee et al. 2021) · YOLO11 Ultralytics AGPL-3.0 ·
-TrOCR Microsoft MIT, quantized ONNX via Xenova · 29LT Riwaya font (team's
-licensed copy) · React/Vite/FastAPI/ONNX Runtime.
+Open http://127.0.0.1:8766, choose `samples/synthetic-notes.png` or your own photo, and press
+**Read page**. The result shows the boxed page, the text, a summary, a chart when the page has at
+least two labelled numbers, and the pipeline steps. `Dockerfile` and `render.yaml` deploy the same app.
+
+## Technical notes
+
+1. **Preprocessing** — EXIF rotation, longest side 1600 px, autocontrast. Detector input: 640 × 640
+   letterbox, RGB, 0–1, `1×3×640×640`.
+2. **Page gate** — rules on ink coverage, row structure, line count and common words. It is not a
+   trained classifier.
+3. **Detection** — output `1×6×8400`; confidence 0.25, class-wise NMS at IoU 0.45. The app lets you
+   move both thresholds and see the boxes change.
+4. **Reading** — each line crop, grey, 384 × 384; beam search of width 2.
+   The decoder returns the image (cross-attention) cache only on its first step, so the code keeps it
+   for later steps. Without this the model loses the image after two tokens.
+5. **Document, summary, chart** — rules and an extractive summary, no language model.
+6. **Input limits** — JPG, PNG or PDF; 15 MB per file; 5 pages.
+
+## Evaluation
+
+**Detector**, GNHK official test (172 pages, not used in training), PyTorch weights before export
+(`reports/metrics.json`):
+
+| Class | Precision | Recall | F1 | AP50 |
+| --- | --- | --- | --- | --- |
+| Handwritten line | 0.710 | 0.597 | 0.649 | 0.642 |
+| Paragraph | 0.623 | 0.780 | 0.693 | 0.776 |
+
+mAP@0.5 = 0.709, mAP@0.5:0.95 = 0.328. About four lines in ten are missed.
+
+**Reader** — **pending.** The earlier CER 0.49 / WER 0.64 was measured with a decoding bug that is now
+fixed, so it no longer describes this code. To measure the shipped files (for example in Google Colab,
+from the project folder; these steps are not yet tested on the real dataset):
+
+```bash
+pip install -r requirements.txt huggingface_hub
+python -c "from huggingface_hub import snapshot_download as d; d('aryaman27/goodnotes-handwritten-dataset', repo_type='dataset', local_dir='data/gnhk', allow_patterns='test_data/*')"
+python evaluate_reader.py --data data/gnhk --limit 20   # quick check
+python evaluate_reader.py --data data/gnhk              # full test set
+```
+
+It writes `reports/reader_eval.json`; commit that file and the app shows the numbers.
+
+**One case we examined** — on the synthetic page, long lines were cut to their first word ("We").
+The cause was the decoder cache bug described above. After the fix the same lines are read in full.
+
+**Not yet checked** — real photos with this version, ONNX against PyTorch outputs, and the number of
+training epochs (`train_gnhk.py` asks for up to 35 with early stopping; an earlier note said 18).
+
+## What we would improve
+
+Measure the reader on the full test set, then decide between a larger TrOCR and fine-tuning it on
+GNHK lines. Add more training pages to raise line recall.
+
+---
+
+Developed as part of **SDA-AIE-212 — Computer Vision Systems Development**
+[SDAIA Academy](https://github.com/SDAIAAcademy)
