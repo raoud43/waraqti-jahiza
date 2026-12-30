@@ -97,3 +97,9 @@ thead th{border-bottom:2px solid var(--ink)}
   .crop{max-width:120px}
   th,td{padding:6px 6px}
 }
+
+.digital-paper{background:#fffdf7;border:1px solid #e8e2d4;border-radius:14px;padding:22px 24px;box-shadow:0 10px 30px rgba(21,18,211,.08)}
+.paper-brand{color:#1512D3;font-weight:700;letter-spacing:.04em;border-bottom:2px solid #1512D3;padding-bottom:8px;margin-bottom:14px}
+.paper-figure{margin:16px 0;text-align:center}
+.paper-figure img{max-width:100%;border:1px solid #e8e2d4;border-radius:10px;background:#fff}
+.paper-figure figcaption{color:#666;font-size:.85em;margin-top:6px}

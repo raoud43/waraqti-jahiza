@@ -4,16 +4,24 @@ import Pipeline from './Pipeline.jsx'
 import Chart from './Chart.jsx'
 import { download, editDistance, normalise, pct, plainText } from './util.js'
 
-function DocumentView({ md }) {
+function DocumentView({ md, figures }) {
+  const figs = figures || []
   const blocks = (md || '').split(/\n{2,}/).map(b => b.trim()).filter(Boolean)
   if (!blocks.length) return <p className="muted">No readable text on this page.</p>
   return (
-    <div className="doc">
+    <div className="doc digital-paper">
+      <div className="paper-brand">Nibra · digital paper</div>
       {blocks.map((b, i) => {
         if (b.startsWith('## ')) return <h3 key={i}>{b.slice(3)}</h3>
         if (b.startsWith('**Equation:**')) return <p key={i}><b>Equation:</b> {b.slice(13)}</p>
         return <p key={i}>{b}</p>
       })}
+      {figs.map((f, i) => (
+        <figure key={'fig'+i} className="paper-figure">
+          <img src={f.image} alt={'Chart or diagram from the page, figure ' + (i+1)} />
+          <figcaption>Figure {i+1} — chart/diagram carried from your page unchanged</figcaption>
+        </figure>
+      ))}
     </div>
   )
 }
@@ -143,7 +151,7 @@ export default function Reader() {
             </div>
             {editing
               ? <textarea aria-label="Document text" rows="14" value={text} onChange={e => setText(e.target.value)} />
-              : <DocumentView md={text} />}
+              : <DocumentView md={text} figures={page.figures} />}
             <h2>Summary</h2>
             {result.summary.split('\n\n').map((s, i) => <p key={i}>{s}</p>)}
             <h2>Chart</h2>
