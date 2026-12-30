@@ -289,6 +289,47 @@ def _honest_summary(plain, eq_count, toks, common):
                 "The document is a best-effort draft that needs review.")
     return summarize(plain)
 
+def extract_figures(img, regions):
+    """Crop chart/diagram areas: sizeable ink clusters outside text lines.
+    The original drawing is carried into the digital paper unchanged,
+    so a hand-drawn chart is never re-invented from guessed numbers."""
+    g = np.asarray(img.convert("L"))
+    ink = g < 160
+    covered = np.zeros_like(ink)
+    for r in regions:
+        if r["label"] in ("line", "heading", "equation"):
+            x1, y1, x2, y2 = [int(v) for v in r["box"]]
+            covered[max(0,y1-6):y2+6, max(0,x1-6):x2+6] = True
+    free = ink & ~covered
+    H, W = free.shape
+    tile = max(24, W // 16)
+    cells = {}
+    for ty in range(0, H, tile):
+        for tx in range(0, W, tile):
+            block = free[ty:ty+tile, tx:tx+tile]
+            if block.mean() > 0.04:
+                cells[(ty//tile, tx//tile)] = True
+    figs, seen = [], set()
+    for cell in list(cells):
+        if cell in seen: continue
+        stack, comp = [cell], []
+        while stack:
+            c = stack.pop()
+            if c in seen or c not in cells: continue
+            seen.add(c); comp.append(c)
+            for dy in (-1,0,1):
+                for dx in (-1,0,1):
+                    stack.append((c[0]+dy, c[1]+dx))
+        ys = [c[0] for c in comp]; xs = [c[1] for c in comp]
+        x1, x2 = min(xs)*tile, (max(xs)+1)*tile
+        y1, y2 = min(ys)*tile, (max(ys)+1)*tile
+        if (x2-x1) > W*0.14 and (y2-y1) > H*0.07 and len(comp) >= 6:
+            crop = img.crop((max(0,x1-8), max(0,y1-8), min(W,x2+8), min(H,y2+8)))
+            buf = io.BytesIO(); crop.save(buf, format="PNG")
+            figs.append({"box": [x1, y1, x2, y2],
+                         "image": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()})
+    return sorted(figs, key=lambda f: f["box"][1])[:4]
+
 # ---------- page pipeline ----------
 COMMON = set("""the and of to a in is i for on with my we it this that are was be or an at by from have
 not but what all were when your can had her one our out day get has him his how man new now old see two
@@ -385,5 +426,6 @@ def read_page(img):
     return {**base,
             "gate": {"rejected": False, "message": "", "rule": "", "kind": kind, "evidence": evidence},
             "regions": regions, "document_md": doc,
+            "figures": extract_figures(img, regions),
             "summary": _honest_summary(plain, eq_count, toks, COMMON),
             "chart": chart, "chart_reason": reason}
