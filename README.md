@@ -10,7 +10,10 @@ Live demo: https://waraqti-jahiza.onrender.com
 
 ## Team
 
-[Add your team name and members' GitHub usernames.]
+- Noura Abdulrahman Al-Daaj — نورة عبدالرحمن الداعج
+- Raoud Alyousif — رؤود اليوسف
+- Abeer Al-Rashidi — عبير الرشيدي
+- Layla Rashid Al-Hamali — ليلى راشد الحمالي
 
 ## Example
 
@@ -19,6 +22,16 @@ Live demo: https://waraqti-jahiza.onrender.com
 | [`samples/synthetic-notes.png`](samples/synthetic-notes.png), a **synthetic** page drawn with a handwriting font | All seven lines found. Text read with small punctuation differences. Bar chart of Travel, Hotel, Food | The pipeline works end to end on clean writing. It says nothing about accuracy on real handwriting |
 
 ![Result page](reports/ui-result.png)
+
+## Screenshots
+
+- Home — upload a handwritten page and see how it was done.
+
+![Nibra home](reports/ui-home.png)
+
+- Result — boxed page, ordered document, summary and chart decision.
+
+![Nibra result](reports/ui-result.png)
 
 ## Dataset
 
