@@ -23,6 +23,15 @@ Live demo: https://waraqti-jahiza.onrender.com
 
 ![Result page](reports/ui-result.png)
 
+- **Second example** — a real hand-drawn hierarchy diagram,
+  [`samples/portfolio-diagram.jpg`](samples/portfolio-diagram.jpg): Portfolio at the top,
+  branching to Subportfolios, Projects and Programs, then down to Projects. Nibra boxes each
+  label, carries the diagram into the digital paper, and redraws it as an interactive diagram
+  whose nodes can be hovered or tapped. The caption reads: "Relationships between Projects,
+  Programs and Portfolios."
+
+![Portfolio hierarchy diagram](samples/portfolio-diagram.jpg)
+
 ## Screenshots
 
 - Home — upload a handwritten page and see how it was done.
