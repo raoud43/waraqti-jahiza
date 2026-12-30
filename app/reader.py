@@ -307,7 +307,7 @@ def extract_figures(img, regions):
     for ty in range(0, H, tile):
         for tx in range(0, W, tile):
             block = free[ty:ty+tile, tx:tx+tile]
-            if block.mean() > 0.04:
+            if block.mean() > 0.015:
                 cells[(ty//tile, tx//tile)] = True
     figs, seen = [], set()
     for cell in list(cells):
@@ -323,7 +323,7 @@ def extract_figures(img, regions):
         ys = [c[0] for c in comp]; xs = [c[1] for c in comp]
         x1, x2 = min(xs)*tile, (max(xs)+1)*tile
         y1, y2 = min(ys)*tile, (max(ys)+1)*tile
-        if (x2-x1) > W*0.14 and (y2-y1) > H*0.07 and len(comp) >= 6:
+        if (x2-x1) > W*0.10 and (y2-y1) > H*0.05 and len(comp) >= 4:
             crop = img.crop((max(0,x1-8), max(0,y1-8), min(W,x2+8), min(H,y2+8)))
             buf = io.BytesIO(); crop.save(buf, format="PNG")
             figs.append({"box": [x1, y1, x2, y2],
